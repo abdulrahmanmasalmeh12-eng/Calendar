@@ -1,11 +1,11 @@
 services:
   - type: web
     name: calendar
-    runtime: static
+    runtime: node
     branch: main
     autoDeploy: true
     buildCommand: npm ci && npm run build
-    staticPublishPath: ./dist
+    startCommand: npm start
     envVars:
       - key: NODE_VERSION
         value: 24.13.0

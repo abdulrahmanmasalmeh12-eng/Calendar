@@ -31,7 +31,7 @@ For production hosting, deploy the generated `dist/` folder and add your product
 
 ## Deploy on Render
 
-This repository includes a Render Blueprint in [`render.yaml`](./render.yaml). In the [Render dashboard](https://dashboard.render.com/), create a **New → Blueprint** from this GitHub repository and approve the `calendar` static site. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the Render service's environment settings before deploying; the production build needs both values for account sign-in.
+This repository includes a Render Blueprint in [`render.yaml`](./render.yaml). It builds the Vite app and serves the production files using Node.js. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the Render service's environment settings before deploying; the production build needs both values for account sign-in.
 
 After Render gives you a site URL, add that URL to Supabase **Authentication → URL Configuration** as an allowed redirect URL. Add it as an authorized JavaScript origin in Google Cloud Console if you use Google Classroom sync.
 
