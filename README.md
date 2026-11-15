@@ -1,4 +1,4 @@
-# Classday
+# Calendar
 
 Classday brings Google Classroom, Canvas, and personal assignment due dates together in one calendar. Sign in with an email and password to keep your calendar in your Supabase account and access it again from another device.
 
@@ -33,15 +33,15 @@ For production hosting, deploy the generated `dist/` folder and add your product
 
 1. In Google Cloud Console, enable the Google Classroom API and configure its OAuth consent screen.
 2. Create a Web application OAuth client ID and add the app's origin (for local development, `http://localhost:5173`) to its authorized JavaScript origins.
-3. In Classday, choose **Connect a class → Google Classroom**, enter the client ID, and sign in to Google.
+3. In Calendar, choose **Connect a class → Google Classroom**, enter the client ID, and sign in to Google.
 
-Classday requests read-only access to courses and coursework. Google access tokens are kept in memory only. The OAuth client ID is saved in this browser.
+Calendar requests read-only access to courses and coursework. Google access tokens are kept in memory only. The OAuth client ID is saved in this browser.
 
 ## Connect Canvas
 
 1. In Canvas, open **Account → Settings → New Access Token** and create a token.
-2. In Classday, choose **Connect a class → Canvas**, enter your school's Canvas base URL and paste the token.
+2. In Calendar, choose **Connect a class → Canvas**, enter your school's Canvas base URL and paste the token.
 
-The Canvas token is kept in memory only and cleared when the tab closes. Classday uses it from your browser to read courses and assignment due dates. Do not connect on a shared or public computer.
+The Canvas token is kept in memory only and cleared when the tab closes. Calendar uses it from your browser to read courses and assignment due dates. Do not connect on a shared or public computer.
 
 Synced assignments and personal assignments are stored in the signed-in user's Supabase account. Disconnecting or signing out does not delete the cloud calendar.
