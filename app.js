@@ -1,34 +1,24 @@
-import { createClient } from "@supabase/supabase-js";
-
 (() => {
   "use strict";
 
   const GOOGLE_CLIENT_KEY = "classday.google-client-id";
-  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-  const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-  let supabase = null;
-  let supabaseConfigError = "";
-  if (supabaseUrl && supabaseKey) {
-    try {
-      supabase = createClient(supabaseUrl, supabaseKey);
-    } catch (error) {
-      supabaseConfigError = error.message || "Check the Supabase URL and publishable key.";
-      console.error("Could not initialize Supabase.", error);
-    }
-  }
+  const GOOGLE_PROFILE_KEY = "classday.google-profile";
+  const DRIVE_FILE_NAME = "classday-calendar.json";
+  const LEGACY_EVENTS_KEY = "classday.events.v1";
+  const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || "").trim();
   const state = {
     events: [],
     user: null,
     month: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
     filter: "all",
     view: "month",
-    authMode: "signin",
-    googleClientId: localStorage.getItem(GOOGLE_CLIENT_KEY) || "",
+    googleClientId: GOOGLE_CLIENT_ID || localStorage.getItem(GOOGLE_CLIENT_KEY) || "",
     googleToken: "",
+    driveToken: "",
+    driveFileId: "",
     canvasToken: "",
     canvasUrl: "",
-    toastTimer: 0,
-    sessionGeneration: 0
+    toastTimer: 0
   };
 
   const $ = (selector) => document.querySelector(selector);
@@ -67,9 +57,29 @@ import { createClient } from "@supabase/supabase-js";
     feedback.hidden = !message;
   }
 
+  function getRememberedUser() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(GOOGLE_PROFILE_KEY) || "null");
+      return saved && typeof saved.email === "string" && typeof saved.sub === "string" ? saved : null;
+    } catch (error) {
+      console.error("Could not read the remembered Google account.", error);
+      return null;
+    }
+  }
+
+  function renderAuthScreen() {
+    const rememberedUser = getRememberedUser();
+    $("#remembered-account").textContent = rememberedUser ? `Remembering ${rememberedUser.email}` : "";
+    $("#remembered-account").hidden = !rememberedUser;
+    $("#google-sign-in-label").textContent = rememberedUser
+      ? "Continue with Google"
+      : state.googleClientId ? "Sign in with Google" : "Set up Google sign-in";
+  }
+
   function showAuthScreen() {
     $("#auth-screen").hidden = false;
     $("#app-shell").hidden = true;
+    renderAuthScreen();
   }
 
   function showCalendar() {
@@ -77,119 +87,19 @@ import { createClient } from "@supabase/supabase-js";
     $("#app-shell").hidden = false;
   }
 
-  function setAuthMode(mode) {
-    state.authMode = mode;
-    const isSignup = mode === "signup";
-    $("#auth-eyebrow").textContent = "YOUR SCHOOL, IN SYNC";
-    $("#auth-title").innerHTML = `${isSignup ? "Make it official" : "Welcome back"}<span class="heading-period">.</span>`;
-    $("#auth-subtitle").textContent = isSignup
-      ? "Create your account and keep all your class deadlines together."
-      : "Sign in to pick up right where you left off.";
-    $("#auth-submit").innerHTML = `${isSignup ? "Create account" : "Sign in"} <span>→</span>`;
-    $("#auth-password").autocomplete = isSignup ? "new-password" : "current-password";
-    $("#forgot-password").hidden = isSignup;
-    $("#auth-switch-copy").textContent = isSignup ? "Already have an account?" : "New to Classday?";
-    $("#auth-switch").textContent = isSignup ? "Sign in" : "Create an account";
-    showAuthFeedback("");
-  }
-
-  function databaseError(error, action) {
-    console.error(`${action}:`, error);
-    const message = error?.message || String(error);
-    if (message.includes("assignments") && (message.includes("schema cache") || message.includes("does not exist"))) {
-      return new Error("The calendar database is not set up yet. Run supabase/schema.sql in your Supabase project's SQL Editor, then try again.");
-    }
-    return new Error(`${action}: ${message}`);
-  }
-
-  async function loadCloudEvents(userId) {
-    const { data, error } = await supabase
-      .from("assignments")
-      .select("id, source, title, course, due_date")
-      .eq("user_id", userId)
-      .order("due_date", { ascending: true });
-    if (error) throw databaseError(error, "Could not load your calendar");
-    return data.map((event) => ({
-      id: event.id,
-      source: event.source,
-      title: event.title,
-      course: event.course || "",
-      dueDate: event.due_date
-    }));
-  }
-
-  async function handleSession(session, eventName = "") {
-    const user = session?.user || null;
-    const generation = ++state.sessionGeneration;
-    if (!user) {
-      state.user = null;
-      state.events = [];
-      state.googleToken = "";
-      state.canvasToken = "";
-      state.canvasUrl = "";
-      render();
-      showAuthScreen();
-      return;
-    }
-
-    if (state.user?.id === user.id && eventName !== "PASSWORD_RECOVERY") return;
-    state.user = user;
-    state.events = [];
-    showCalendar();
-    render();
-    $("#profile-email").textContent = user.email || "My calendar";
-    $("#account-avatar").textContent = (user.email || "S").slice(0, 1).toUpperCase();
-    $("#auth-sign-out").hidden = false;
-
-    try {
-      const events = await loadCloudEvents(user.id);
-      if (generation !== state.sessionGeneration) return;
-      state.events = events;
-      render();
-      if (eventName === "PASSWORD_RECOVERY") openDialog($("#recovery-dialog"));
-    } catch (error) {
-      if (generation !== state.sessionGeneration) return;
-      state.user = null;
-      showAuthScreen();
-      showAuthFeedback(error.message, true);
-    }
-  }
-
   async function persistEvents(events, { replaceSource = "" } = {}) {
-    if (!supabase || !state.user) throw new Error("Sign in to save your calendar.");
-    const existing = replaceSource
-      ? state.events.filter((event) => event.source === replaceSource)
-      : [];
-    if (events.length) {
-      const rows = events.map((event) => ({
-        user_id: state.user.id,
-        id: event.id,
-        source: event.source,
-        title: event.title,
-        course: event.course || "",
-        due_date: event.dueDate
-      }));
-      const { error } = await supabase.from("assignments").upsert(rows, { onConflict: "user_id,id" });
-      if (error) throw databaseError(error, "Could not save assignments");
-    }
-
+    if (!state.user || !state.driveToken) throw new Error("Sign in to Google to save your calendar.");
+    let updatedEvents;
     if (replaceSource) {
-      const incomingIds = new Set(events.map((event) => event.id));
-      const obsoleteIds = existing.filter((event) => !incomingIds.has(event.id)).map((event) => event.id);
-      for (let index = 0; index < obsoleteIds.length; index += 100) {
-        const { error } = await supabase.from("assignments")
-          .delete()
-          .eq("user_id", state.user.id)
-          .in("id", obsoleteIds.slice(index, index + 100));
-        if (error) throw databaseError(error, "Could not remove outdated assignments");
-      }
-      state.events = [...state.events.filter((event) => event.source !== replaceSource), ...events];
+      updatedEvents = [...state.events.filter((event) => event.source !== replaceSource), ...events];
     } else {
-      state.events = [
+      updatedEvents = [
         ...state.events.filter((event) => !events.some((added) => added.id === event.id)),
         ...events
       ];
     }
+    await saveDriveEvents(updatedEvents);
+    state.events = updatedEvents;
     render();
   }
 
@@ -414,133 +324,186 @@ import { createClient } from "@supabase/supabase-js";
     });
   }
 
-  async function connectGoogle(clientId) {
-    try {
-      await loadGoogleIdentity();
+  async function requestGoogleToken(scope, prompt = "") {
+    await loadGoogleIdentity();
+    return new Promise((resolve, reject) => {
       const client = window.google.accounts.oauth2.initTokenClient({
-        client_id: clientId,
-        scope: "https://www.googleapis.com/auth/classroom.courses.readonly https://www.googleapis.com/auth/classroom.coursework.me.readonly https://www.googleapis.com/auth/classroom.coursework.students.readonly",
-        callback: async (response) => {
+        client_id: state.googleClientId,
+        scope,
+        callback: (response) => {
           if (response.error || !response.access_token) {
-            showToast(response.error_description || response.error || "Google sign-in was not completed.", true);
+            reject(new Error(response.error_description || response.error || "Google sign-in was not completed."));
             return;
           }
-          state.googleToken = response.access_token;
-          await runSync("google");
+          resolve(response.access_token);
         },
-        error_callback: (error) => showToast(error.message || "Google sign-in was not completed.", true)
+        error_callback: (error) => reject(new Error(error.message || "Google sign-in was not completed."))
       });
-      client.requestAccessToken();
+      client.requestAccessToken({ prompt });
+    });
+  }
+
+  async function driveRequest(url, token, options = {}) {
+    const response = await fetch(url, {
+      ...options,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(options.body ? { "Content-Type": "application/json" } : {}),
+        ...options.headers
+      }
+    });
+    if (!response.ok) {
+      const detail = await response.text();
+      throw new Error(`Google Drive returned ${response.status}: ${detail.slice(0, 240)}`);
+    }
+    return response;
+  }
+
+  async function loadDriveEvents(token) {
+    const listResponse = await driveRequest(
+      "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&pageSize=100&fields=files(id,name)",
+      token
+    );
+    const files = await listResponse.json();
+    const file = (files.files || []).find((item) => item.name === DRIVE_FILE_NAME);
+    state.driveFileId = file?.id || "";
+    if (!file) return [];
+
+    const contentResponse = await driveRequest(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`,
+      token
+    );
+    const content = await contentResponse.json();
+    const events = Array.isArray(content) ? content : content.assignments;
+    if (!Array.isArray(events)) throw new Error("Your Google Drive calendar file has an invalid format.");
+    if (events.some((event) => !event || typeof event.id !== "string" || typeof event.title !== "string" ||
+      typeof event.source !== "string" || typeof event.dueDate !== "string")) {
+      throw new Error("Your Google Drive calendar file contains an invalid assignment.");
+    }
+    return events;
+  }
+
+  async function saveDriveEvents(events) {
+    if (!state.user || !state.driveToken) throw new Error("Sign in to Google to save your calendar.");
+    if (!state.driveFileId) {
+      const createResponse = await driveRequest("https://www.googleapis.com/drive/v3/files?fields=id", state.driveToken, {
+        method: "POST",
+        body: JSON.stringify({
+          name: DRIVE_FILE_NAME,
+          mimeType: "application/json",
+          parents: ["appDataFolder"]
+        })
+      });
+      const createdFile = await createResponse.json();
+      if (!createdFile.id) throw new Error("Google Drive did not return an ID for the new calendar file.");
+      state.driveFileId = createdFile.id;
+    }
+
+    await driveRequest(
+      `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(state.driveFileId)}?uploadType=media`,
+      state.driveToken,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ schemaVersion: 1, assignments: events })
+      }
+    );
+  }
+
+  async function startGoogleLogin() {
+    if (!state.googleClientId) {
+      $("#google-login-client-id").value = "";
+      openDialog($("#google-login-dialog"));
+      return;
+    }
+
+    const button = $("#google-sign-in");
+    button.disabled = true;
+    showAuthFeedback("");
+    try {
+      const token = await requestGoogleToken("openid email profile https://www.googleapis.com/auth/drive.appdata");
+      const profileResponse = await driveRequest("https://openidconnect.googleapis.com/v1/userinfo", token);
+      const profile = await profileResponse.json();
+      if (!profile.sub || !profile.email) throw new Error("Google didn't return your account details.");
+
+      state.user = { sub: profile.sub, email: profile.email, name: profile.name || profile.email };
+      state.driveToken = token;
+      state.googleToken = "";
+      state.canvasToken = "";
+      state.canvasUrl = "";
+      localStorage.setItem(GOOGLE_PROFILE_KEY, JSON.stringify(state.user));
+      $("#profile-email").textContent = state.user.email;
+      $("#account-avatar").textContent = state.user.name.slice(0, 1).toUpperCase();
+      state.events = await loadDriveEvents(token);
+
+      if (!localStorage.getItem("classday.legacy-calendar-migrated")) {
+        try {
+          const legacy = JSON.parse(localStorage.getItem(LEGACY_EVENTS_KEY) || "[]");
+          if (Array.isArray(legacy) && legacy.length) {
+            const existingIds = new Set(state.events.map((event) => event.id));
+            const imported = legacy.filter((event) => event && typeof event.id === "string" && !existingIds.has(event.id));
+            if (imported.length) {
+              await saveDriveEvents([...state.events, ...imported]);
+              state.events.push(...imported);
+            }
+          }
+          localStorage.setItem("classday.legacy-calendar-migrated", "true");
+          localStorage.removeItem(LEGACY_EVENTS_KEY);
+        } catch (error) {
+          console.error("Could not migrate the existing local calendar.", error);
+          showToast("Your old calendar could not be copied to Google Drive. Please try signing in again.", true);
+        }
+      }
+
+      showCalendar();
+      render();
+      setSyncStatus("synced", "Saved to Google Drive");
+      showToast(`Welcome, ${state.user.name}. Your calendar is connected.`);
+    } catch (error) {
+      console.error("Could not sign in with Google.", error);
+      showAuthFeedback(error.message || "Google sign-in failed.", true);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function signOut() {
+    state.user = null;
+    state.events = [];
+    state.googleToken = "";
+    state.driveToken = "";
+    state.driveFileId = "";
+    state.canvasToken = "";
+    state.canvasUrl = "";
+    setSyncStatus("", "Ready when you are");
+    render();
+    showAuthScreen();
+  }
+
+  async function connectGoogle() {
+    try {
+      state.googleToken = await requestGoogleToken("https://www.googleapis.com/auth/classroom.courses.readonly https://www.googleapis.com/auth/classroom.coursework.me.readonly https://www.googleapis.com/auth/classroom.coursework.students.readonly");
+      await runSync("google");
     } catch (error) {
       console.error("Could not start Google sign-in.", error);
       showToast(error.message || "Could not start Google sign-in.", true);
     }
   }
 
-  async function initializeAuth() {
-    setAuthMode("signin");
+  function initializeAuth() {
     showAuthScreen();
-    if (!supabase) {
-      $("#auth-config-warning").hidden = false;
-      $("#auth-submit").disabled = true;
-      $("#auth-form").querySelectorAll("input").forEach((input) => { input.disabled = true; });
-      $("#auth-switch").disabled = true;
-      $("#forgot-password").disabled = true;
-      if (supabaseConfigError) showAuthFeedback(`Supabase configuration is invalid: ${supabaseConfigError}`, true);
-      return;
-    }
-
-    supabase.auth.onAuthStateChange((eventName, session) => {
-      window.setTimeout(() => { void handleSession(session, eventName); }, 0);
-    });
-
-    const { data, error } = await supabase.auth.getSession();
-    if (error) {
-      console.error("Could not restore the sign-in session.", error);
-      showAuthFeedback(`Could not restore your sign-in: ${error.message}`, true);
-      return;
-    }
-    await handleSession(data.session);
   }
 
-  async function signOut() {
-    if (!supabase) return;
-    const { error } = await supabase.auth.signOut();
-    if (error) {
-      console.error("Could not sign out.", error);
-      showToast(`Could not sign out: ${error.message}`, true);
-    }
-  }
-
-  $("#auth-switch").addEventListener("click", () => {
-    setAuthMode(state.authMode === "signin" ? "signup" : "signin");
-  });
-  $("#auth-form").addEventListener("submit", async (event) => {
+  $("#google-sign-in").addEventListener("click", () => { void startGoogleLogin(); });
+  $("#sign-out").addEventListener("click", signOut);
+  $("#google-login-form").addEventListener("submit", (event) => {
     event.preventDefault();
-    if (!supabase) return;
-    const button = $("#auth-submit");
-    button.disabled = true;
-    showAuthFeedback("");
-    try {
-      const email = $("#auth-email").value.trim();
-      const password = $("#auth-password").value;
-      if (state.authMode === "signup") {
-        const { data, error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: { emailRedirectTo: window.location.origin }
-        });
-        if (error) throw error;
-        if (data.session) {
-          showAuthFeedback("Your account is ready.");
-        } else {
-          setAuthMode("signin");
-          showAuthFeedback("Check your email to confirm your account, then sign in.");
-        }
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) throw error;
-      }
-    } catch (error) {
-      console.error("Account sign-in failed.", error);
-      showAuthFeedback(error.message || "Could not complete sign-in.", true);
-    } finally {
-      button.disabled = false;
-    }
-  });
-  $("#forgot-password").addEventListener("click", async () => {
-    if (!supabase) return;
-    const email = $("#auth-email").value.trim();
-    if (!email) {
-      showAuthFeedback("Enter your email address first, and then choose forgot password.", true);
-      $("#auth-email").focus();
-      return;
-    }
-    try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: window.location.origin
-      });
-      if (error) throw error;
-      showAuthFeedback("If an account exists for that address, a password reset link is on its way.");
-    } catch (error) {
-      console.error("Could not send the password reset email.", error);
-      showAuthFeedback(error.message || "Could not send a password reset email.", true);
-    }
-  });
-  $("#sign-out").addEventListener("click", () => { void signOut(); });
-  $("#auth-sign-out").addEventListener("click", () => { void signOut(); });
-  $("#recovery-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const password = $("#recovery-password").value;
-    const { error } = await supabase.auth.updateUser({ password });
-    if (error) {
-      console.error("Could not update the account password.", error);
-      showToast(`Could not update your password: ${error.message}`, true);
-      return;
-    }
-    $("#recovery-dialog").close();
-    $("#recovery-form").reset();
-    showToast("Your password has been updated.");
+    const clientId = $("#google-login-client-id").value.trim();
+    if (!clientId) return;
+    state.googleClientId = clientId;
+    localStorage.setItem(GOOGLE_CLIENT_KEY, clientId);
+    $("#google-login-dialog").close();
+    renderAuthScreen();
+    void startGoogleLogin();
   });
 
   $("#previous-month").addEventListener("click", () => { state.month.setMonth(state.month.getMonth() - 1); render(); });
@@ -576,7 +539,7 @@ import { createClient } from "@supabase/supabase-js";
     state.googleClientId = clientId;
     localStorage.setItem(GOOGLE_CLIENT_KEY, clientId);
     $("#google-dialog").close();
-    connectGoogle(clientId);
+    connectGoogle();
   });
   $("#canvas-form").addEventListener("submit", async (event) => {
     event.preventDefault();

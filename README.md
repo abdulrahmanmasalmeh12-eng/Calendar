@@ -1,53 +1,40 @@
-# Calendar
+# Classday
 
-Classday brings Google Classroom, Canvas, and personal assignment due dates together in one calendar. Sign in with an email and password to keep your calendar in your Supabase account and access it again from another device.
+Classday combines Google Classroom, Canvas, and personal assignment due dates in one calendar. Sign in with Google and your calendar is stored in the private app-data area of your Google Drive, so it follows your account across devices.
 
-## Set up the app
+## Run locally
 
 1. Install Node.js 20.19+ or 22.12+.
-2. Create a Supabase project at [supabase.com](https://supabase.com/).
-3. In the Supabase project's SQL Editor, run the contents of [`supabase/schema.sql`](./supabase/schema.sql). This creates the assignments table and policies that restrict every account to its own data.
-4. Copy [`.env.example`](./.env.example) to `.env.local` and fill in the project's URL and **publishable** key. Find them in the Supabase project's Connect dialog or API settings. Never put a `service_role` or secret key in this frontend app.
-5. In Supabase **Authentication → URL Configuration**, add `http://localhost:5173` to the allowed redirect URLs.
-6. In this folder, run:
+2. Install dependencies and start the development server:
 
    ```sh
    npm install
    npm run dev
    ```
 
-7. Open the local URL printed by Vite, normally `http://localhost:5173`.
+3. Open the local URL printed by Vite, normally `http://localhost:5173`.
 
-The `.env.local` file stays on your computer and is ignored by Git. Supabase email/password authentication remembers your session in the browser. Enable email confirmation in Supabase's authentication settings if you want to require confirmation before sign-in.
-
-## Build and preview
+To build and preview the production version:
 
 ```sh
 npm run build
 npm run preview
 ```
 
-For production hosting, deploy the generated `dist/` folder and add your production domain to Supabase's allowed redirect URLs. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in your hosting provider's environment configuration before building.
+## Google setup
 
-## Deploy on Render
+Create a Google Cloud project, enable the **Google Drive API** and **Google Classroom API**, and configure the OAuth consent screen. Create a **Web application** OAuth client ID and add each app address (for example `http://localhost:5173` and your Render URL) to its **Authorized JavaScript origins**.
 
-This repository includes a Render Blueprint in [`render.yaml`](./render.yaml). It builds the Vite app and serves the production files using Node.js. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the Render service's environment settings before deploying; the production build needs both values for account sign-in.
+The first time you sign in, Classday asks for the OAuth client ID. It is saved in that browser; alternatively, set `VITE_GOOGLE_CLIENT_ID` in `.env.local` before building. Sign-in requests the user's basic profile and the `drive.appdata` scope. Google Classroom access is requested separately when you connect that service. OAuth access tokens are kept in memory only and are not saved.
 
-After Render gives you a site URL, add that URL to Supabase **Authentication → URL Configuration** as an allowed redirect URL. Add it as an authorized JavaScript origin in Google Cloud Console if you use Google Classroom sync.
+Calendar assignments are stored as a JSON file in the user's Google Drive `appDataFolder`, which is private to this app. Signing out clears in-memory access tokens but does not delete the Drive calendar. Signing in on another device with the same Google account loads the same assignments.
 
-## Connect Google Classroom
-
-1. In Google Cloud Console, enable the Google Classroom API and configure its OAuth consent screen.
-2. Create a Web application OAuth client ID and add the app's origin (for local development, `http://localhost:5173`) to its authorized JavaScript origins.
-3. In Calendar, choose **Connect a class → Google Classroom**, enter the client ID, and sign in to Google.
-
-Calendar requests read-only access to courses and coursework. Google access tokens are kept in memory only. The OAuth client ID is saved in this browser.
+For OAuth consent screen testing, add the Google accounts that will use the app as test users. Google may require additional verification before an app in production can request certain Google API scopes.
 
 ## Connect Canvas
 
-1. In Canvas, open **Account → Settings → New Access Token** and create a token.
-2. In Calendar, choose **Connect a class → Canvas**, enter your school's Canvas base URL and paste the token.
+In Canvas, create an access token under **Account → Settings → New Access Token**. In Classday, choose **Connect a class → Canvas**, enter your school's Canvas base URL, and paste the token. The Canvas token is kept in memory only and cleared when the tab closes. Classday uses it from your browser to read courses and assignment due dates.
 
-The Canvas token is kept in memory only and cleared when the tab closes. Calendar uses it from your browser to read courses and assignment due dates. Do not connect on a shared or public computer.
+## Deploy on Render
 
-Synced assignments and personal assignments are stored in the signed-in user's Supabase account. Disconnecting or signing out does not delete the cloud calendar.
+The [`render.yaml`](./render.yaml) Blueprint builds the Vite app and serves the production files with Node.js. The first user can enter the Google OAuth client ID on the sign-in screen, or configure `VITE_GOOGLE_CLIENT_ID` in Render's environment settings and redeploy. Make sure the deployed site's exact origin is listed in the OAuth client's Authorized JavaScript origins.

@@ -19,23 +19,11 @@
         </a>
         <p class="eyebrow" id="auth-eyebrow">YOUR SCHOOL, IN SYNC</p>
         <h1 id="auth-title">Welcome back<span class="heading-period">.</span></h1>
-        <p class="auth-subtitle" id="auth-subtitle">Sign in to pick up right where you left off.</p>
-        <div class="auth-config-warning" id="auth-config-warning" role="alert" hidden>
-          Set <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_PUBLISHABLE_KEY</code> in Render’s environment settings.
-          For local setup, copy <code>.env.example</code> to <code>.env.local</code>. See the README for instructions.
-        </div>
+        <p class="auth-subtitle" id="auth-subtitle">Sign in with Google to pick up where you left off.</p>
         <div class="auth-feedback" id="auth-feedback" role="status" aria-live="polite" hidden></div>
-        <button class="auth-text-button auth-sign-out" id="auth-sign-out" type="button" hidden>Sign out</button>
-        <form class="stacked-form auth-form" id="auth-form">
-          <label for="auth-email">Email address</label>
-          <input id="auth-email" type="email" placeholder="you@example.com" required autocomplete="email">
-          <label for="auth-password">Password</label>
-          <input id="auth-password" type="password" placeholder="At least 8 characters" required minlength="8" autocomplete="current-password">
-          <button class="primary-button form-submit auth-submit" id="auth-submit" type="submit">Sign in <span>→</span></button>
-        </form>
-        <button class="auth-text-button" id="forgot-password" type="button">Forgot your password?</button>
-        <p class="auth-switch"><span id="auth-switch-copy">New to Classday?</span> <button class="auth-text-button" id="auth-switch" type="button">Create an account</button></p>
-        <p class="auth-privacy">Your sign-in and calendar are securely saved to your account.</p>
+        <p class="remembered-account" id="remembered-account" hidden></p>
+        <button class="primary-button google-sign-in-button" id="google-sign-in" type="button"><span class="google-button-mark">G</span> <span id="google-sign-in-label">Set up Google sign-in</span></button>
+        <p class="auth-privacy">Your calendar syncs to your Google Drive. Classday can only access its own app data.</p>
       </section>
     </main>
 
@@ -113,7 +101,7 @@
             <div class="section-title-row"><div><p class="eyebrow">KEEP YOUR MOMENTUM</p><h2>Coming up</h2></div><button class="text-button" id="see-all">See all <span>→</span></button></div>
             <div class="upcoming-list" id="upcoming-list"></div>
           </section>
-          <footer class="privacy-note"><span>♧</span> Your assignments are private to your account. Classroom tokens stay in memory only.</footer>
+          <footer class="privacy-note"><span>♧</span> Your calendar syncs to your private Google Drive app data. Classroom tokens stay in memory only.</footer>
         </section>
       </main>
     </div>
@@ -152,6 +140,17 @@
       </form>
     </dialog>
 
+    <dialog id="google-login-dialog" class="modal form-modal">
+      <form method="dialog" class="modal-close-form"><button class="modal-close" aria-label="Close">×</button></form>
+      <div class="modal-heading"><div class="modal-icon google-icon">G</div><p class="eyebrow">ONE-TIME SETUP</p><h2>Set up Google sign-in</h2><p>Your OAuth client ID connects Classday to your Google account.</p></div>
+      <form id="google-login-form" class="stacked-form">
+        <label for="google-login-client-id">Google OAuth client ID</label>
+        <input id="google-login-client-id" type="text" placeholder="1234567890-abc.apps.googleusercontent.com" required autocomplete="off">
+        <p class="field-help">Create a Web application OAuth client in Google Cloud Console. Enable Google Drive API and Google Classroom API, then add this app's web address to Authorized JavaScript origins.</p>
+        <button class="primary-button form-submit" type="submit">Continue <span>→</span></button>
+      </form>
+    </dialog>
+
     <dialog id="assignment-dialog" class="modal form-modal">
       <form method="dialog" class="modal-close-form"><button class="modal-close" aria-label="Close">×</button></form>
       <div class="modal-heading"><div class="modal-icon assignment-icon">✎</div><p class="eyebrow">MAKE IT YOURS</p><h2>Add an assignment</h2><p>Keep track of anything that’s not in your classroom feed.</p></div>
@@ -163,15 +162,6 @@
         <label for="assignment-date">Due date</label>
         <input id="assignment-date" type="date" required>
         <button class="primary-button form-submit" type="submit">Add to calendar <span>→</span></button>
-      </form>
-    </dialog>
-
-    <dialog id="recovery-dialog" class="modal form-modal">
-      <div class="modal-heading"><div class="modal-icon">↻</div><p class="eyebrow">ACCOUNT SECURITY</p><h2>Choose a new password</h2><p>Set a new password for your Classday account.</p></div>
-      <form id="recovery-form" class="stacked-form">
-        <label for="recovery-password">New password</label>
-        <input id="recovery-password" type="password" placeholder="At least 8 characters" required minlength="8" autocomplete="new-password">
-        <button class="primary-button form-submit" type="submit">Update password <span>→</span></button>
       </form>
     </dialog>
 
