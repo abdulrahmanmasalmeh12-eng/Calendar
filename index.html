@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f6f7fb">
+    <title>Classday — Your school, in sync</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <a class="brand" href="#" aria-label="Classday home">
+          <span class="brand-mark"><span></span><span></span><span></span><span></span></span>
+          <span>classday</span>
+        </a>
+        <button class="new-task-button" id="add-assignment"><span>＋</span> Add assignment</button>
+
+        <div class="sidebar-section">
+          <p class="section-label">YOUR CALENDAR</p>
+          <button class="nav-link active" id="calendar-nav"><span class="nav-icon">▦</span> Calendar</button>
+          <button class="nav-link" id="upcoming-nav"><span class="nav-icon">◷</span> Upcoming <span class="nav-count" id="upcoming-count">0</span></button>
+        </div>
+
+        <div class="sidebar-section sources-section">
+          <div class="section-heading">
+            <p class="section-label">CONNECTED CLASSROOMS</p>
+            <button class="icon-button small" id="manage-sources" aria-label="Manage connections">＋</button>
+          </div>
+          <button class="source-row" data-filter="Google Classroom"><span class="source-dot google-dot">G</span><span>Google Classroom</span><span class="connection-indicator" id="google-indicator"></span></button>
+          <button class="source-row" data-filter="Canvas"><span class="source-dot canvas-dot">C</span><span>Canvas</span><span class="connection-indicator" id="canvas-indicator"></span></button>
+          <button class="source-row" data-filter="Personal"><span class="source-dot personal-dot">✳</span><span>Personal</span></button>
+        </div>
+
+        <div class="sidebar-tip">
+          <div class="tip-icon">✦</div>
+          <strong>One less thing to worry about.</strong>
+          <p>Your assignments from every class, together in one place.</p>
+          <button id="tip-connect">Connect a classroom <span>→</span></button>
+        </div>
+        <div class="profile">
+          <div class="avatar">S</div>
+          <div class="profile-copy"><strong>My calendar</strong><span>Just for you</span></div>
+          <span class="profile-menu">•••</span>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <header class="topbar">
+          <div class="breadcrumb"><span>Workspace</span><span class="crumb-slash">/</span><strong id="view-label">Calendar</strong></div>
+          <div class="top-actions">
+            <div class="sync-status" id="sync-status"><span class="status-pulse"></span><span id="sync-label">Ready when you are</span></div>
+            <button class="icon-button" id="sync-all" aria-label="Sync all classrooms" title="Sync all classrooms">⟳</button>
+            <button class="avatar avatar-small" aria-label="My calendar">S</button>
+          </div>
+        </header>
+
+        <section class="content">
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow" id="today-label">YOUR SEMESTER, IN ONE PLACE</p>
+              <h1 id="page-title">Your calendar<span class="heading-period">.</span></h1>
+              <p class="page-subtitle">A little more organized. A lot less last-minute.</p>
+            </div>
+            <button class="primary-button" id="connect-button"><span>＋</span> Connect a class</button>
+          </div>
+
+          <section class="calendar-card" aria-label="Assignment calendar">
+            <div class="calendar-toolbar">
+              <div class="month-title"><h2 id="month-title"></h2><span class="month-badge" id="event-count">0 due</span></div>
+              <div class="calendar-controls">
+                <button class="today-button" id="today-button">Today</button>
+                <button class="icon-button arrow-button" id="previous-month" aria-label="Previous month">‹</button>
+                <button class="icon-button arrow-button" id="next-month" aria-label="Next month">›</button>
+                <div class="view-switch"><button class="selected" id="month-view">Month</button><button id="agenda-view">Agenda</button></div>
+              </div>
+            </div>
+            <div id="calendar-region"></div>
+          </section>
+
+          <section class="bottom-section">
+            <div class="section-title-row"><div><p class="eyebrow">KEEP YOUR MOMENTUM</p><h2>Coming up</h2></div><button class="text-button" id="see-all">See all <span>→</span></button></div>
+            <div class="upcoming-list" id="upcoming-list"></div>
+          </section>
+          <footer class="privacy-note"><span>♧</span> Your calendar data stays on this device. Your account tokens are never saved.</footer>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="connect-dialog" class="modal">
+      <form method="dialog" class="modal-close-form"><button class="modal-close" aria-label="Close">×</button></form>
+      <div class="modal-heading"><div class="modal-icon">↗</div><p class="eyebrow">BRING IT ALL TOGETHER</p><h2>Connect your classes</h2><p>Choose a classroom to sync its assignment due dates.</p></div>
+      <div class="provider-list">
+        <button class="provider-card" id="google-connect"><span class="provider-logo google-logo">G</span><span class="provider-copy"><strong>Google Classroom</strong><small id="google-connect-label">Connect with your Google account</small></span><span class="provider-arrow">→</span></button>
+        <button class="provider-card" id="canvas-connect"><span class="provider-logo canvas-logo">C</span><span class="provider-copy"><strong>Canvas</strong><small id="canvas-connect-label">Connect with your college Canvas</small></span><span class="provider-arrow">→</span></button>
+      </div>
+      <div class="modal-footnote"><span>⌑</span> Read-only access. We only look at class names and due dates.</div>
+    </dialog>
+
+    <dialog id="canvas-dialog" class="modal form-modal">
+      <form method="dialog" class="modal-close-form"><button class="modal-close" aria-label="Close">×</button></form>
+      <div class="modal-heading"><div class="modal-icon canvas-icon">C</div><p class="eyebrow">CANVAS CONNECTION</p><h2>Connect your Canvas</h2><p>Enter your school’s Canvas URL and an access token.</p></div>
+      <form id="canvas-form" class="stacked-form">
+        <label for="canvas-url">Canvas school URL</label>
+        <input id="canvas-url" type="url" placeholder="https://yourcollege.instructure.com" required>
+        <label for="canvas-token">Canvas access token</label>
+        <input id="canvas-token" type="password" placeholder="Paste your personal access token" required autocomplete="off">
+        <p class="field-help">Create a token in Canvas under Account → Settings → New Access Token. It stays in memory and is cleared when you close this tab.</p>
+        <button class="primary-button form-submit" type="submit">Connect and sync <span>→</span></button>
+      </form>
+    </dialog>
+
+    <dialog id="google-dialog" class="modal form-modal">
+      <form method="dialog" class="modal-close-form"><button class="modal-close" aria-label="Close">×</button></form>
+      <div class="modal-heading"><div class="modal-icon google-icon">G</div><p class="eyebrow">GOOGLE CLASSROOM CONNECTION</p><h2>Connect Google Classroom</h2><p>Use your Google OAuth client ID to securely connect your school account.</p></div>
+      <form id="google-form" class="stacked-form">
+        <label for="google-client-id">Google OAuth client ID</label>
+        <input id="google-client-id" type="text" placeholder="1234567890-abc.apps.googleusercontent.com" required autocomplete="off">
+        <p class="field-help">In Google Cloud Console, enable the Google Classroom API and create an OAuth client ID for a Web application. Add this app’s address to Authorized JavaScript origins.</p>
+        <button class="primary-button form-submit" type="submit">Continue with Google <span>→</span></button>
+      </form>
+    </dialog>
+
+    <dialog id="assignment-dialog" class="modal form-modal">
+      <form method="dialog" class="modal-close-form"><button class="modal-close" aria-label="Close">×</button></form>
+      <div class="modal-heading"><div class="modal-icon assignment-icon">✎</div><p class="eyebrow">MAKE IT YOURS</p><h2>Add an assignment</h2><p>Keep track of anything that’s not in your classroom feed.</p></div>
+      <form id="assignment-form" class="stacked-form">
+        <label for="assignment-title">Assignment name</label>
+        <input id="assignment-title" type="text" placeholder="e.g. Read chapter 4" required maxlength="120">
+        <label for="assignment-course">Class or course</label>
+        <input id="assignment-course" type="text" placeholder="e.g. Biology 101" maxlength="80">
+        <label for="assignment-date">Due date</label>
+        <input id="assignment-date" type="date" required>
+        <button class="primary-button form-submit" type="submit">Add to calendar <span>→</span></button>
+      </form>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script src="app.js"></script>
+  </body>
+</html>
