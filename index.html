@@ -11,7 +11,35 @@
     <link rel="stylesheet" href="styles.css">
   </head>
   <body>
-    <div class="app-shell">
+    <main class="auth-screen" id="auth-screen">
+      <section class="auth-card" aria-labelledby="auth-title">
+        <a class="brand auth-brand" href="#" aria-label="Classday home">
+          <span class="brand-mark"><span></span><span></span><span></span><span></span></span>
+          <span>classday</span>
+        </a>
+        <p class="eyebrow" id="auth-eyebrow">YOUR SCHOOL, IN SYNC</p>
+        <h1 id="auth-title">Welcome back<span class="heading-period">.</span></h1>
+        <p class="auth-subtitle" id="auth-subtitle">Sign in to pick up right where you left off.</p>
+        <div class="auth-config-warning" id="auth-config-warning" role="alert" hidden>
+          Add your Supabase project URL and publishable key to <code>.env.local</code>, then restart the app.
+          See the setup instructions in the README.
+        </div>
+        <div class="auth-feedback" id="auth-feedback" role="status" aria-live="polite" hidden></div>
+        <button class="auth-text-button auth-sign-out" id="auth-sign-out" type="button" hidden>Sign out</button>
+        <form class="stacked-form auth-form" id="auth-form">
+          <label for="auth-email">Email address</label>
+          <input id="auth-email" type="email" placeholder="you@example.com" required autocomplete="email">
+          <label for="auth-password">Password</label>
+          <input id="auth-password" type="password" placeholder="At least 8 characters" required minlength="8" autocomplete="current-password">
+          <button class="primary-button form-submit auth-submit" id="auth-submit" type="submit">Sign in <span>→</span></button>
+        </form>
+        <button class="auth-text-button" id="forgot-password" type="button">Forgot your password?</button>
+        <p class="auth-switch"><span id="auth-switch-copy">New to Classday?</span> <button class="auth-text-button" id="auth-switch" type="button">Create an account</button></p>
+        <p class="auth-privacy">Your sign-in and calendar are securely saved to your account.</p>
+      </section>
+    </main>
+
+    <div class="app-shell" id="app-shell" hidden>
       <aside class="sidebar">
         <a class="brand" href="#" aria-label="Classday home">
           <span class="brand-mark"><span></span><span></span><span></span><span></span></span>
@@ -43,8 +71,8 @@
         </div>
         <div class="profile">
           <div class="avatar">S</div>
-          <div class="profile-copy"><strong>My calendar</strong><span>Just for you</span></div>
-          <span class="profile-menu">•••</span>
+          <div class="profile-copy"><strong id="profile-email">My calendar</strong><span>Your private calendar</span></div>
+          <button class="profile-menu" id="sign-out" type="button">Sign out</button>
         </div>
       </aside>
 
@@ -54,7 +82,7 @@
           <div class="top-actions">
             <div class="sync-status" id="sync-status"><span class="status-pulse"></span><span id="sync-label">Ready when you are</span></div>
             <button class="icon-button" id="sync-all" aria-label="Sync all classrooms" title="Sync all classrooms">⟳</button>
-            <button class="avatar avatar-small" aria-label="My calendar">S</button>
+            <button class="avatar avatar-small" id="account-avatar" aria-label="Signed-in account">S</button>
           </div>
         </header>
 
@@ -85,7 +113,7 @@
             <div class="section-title-row"><div><p class="eyebrow">KEEP YOUR MOMENTUM</p><h2>Coming up</h2></div><button class="text-button" id="see-all">See all <span>→</span></button></div>
             <div class="upcoming-list" id="upcoming-list"></div>
           </section>
-          <footer class="privacy-note"><span>♧</span> Your calendar data stays on this device. Your account tokens are never saved.</footer>
+          <footer class="privacy-note"><span>♧</span> Your assignments are private to your account. Classroom tokens stay in memory only.</footer>
         </section>
       </main>
     </div>
@@ -138,7 +166,16 @@
       </form>
     </dialog>
 
+    <dialog id="recovery-dialog" class="modal form-modal">
+      <div class="modal-heading"><div class="modal-icon">↻</div><p class="eyebrow">ACCOUNT SECURITY</p><h2>Choose a new password</h2><p>Set a new password for your Classday account.</p></div>
+      <form id="recovery-form" class="stacked-form">
+        <label for="recovery-password">New password</label>
+        <input id="recovery-password" type="password" placeholder="At least 8 characters" required minlength="8" autocomplete="new-password">
+        <button class="primary-button form-submit" type="submit">Update password <span>→</span></button>
+      </form>
+    </dialog>
+
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="app.js"></script>
+    <script type="module" src="app.js"></script>
   </body>
 </html>

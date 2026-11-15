@@ -1,18 +1,34 @@
+import { createClient } from "@supabase/supabase-js";
+
 (() => {
   "use strict";
 
-  const STORAGE_KEY = "classday.events.v1";
   const GOOGLE_CLIENT_KEY = "classday.google-client-id";
+  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+  const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  let supabase = null;
+  let supabaseConfigError = "";
+  if (supabaseUrl && supabaseKey) {
+    try {
+      supabase = createClient(supabaseUrl, supabaseKey);
+    } catch (error) {
+      supabaseConfigError = error.message || "Check the Supabase URL and publishable key.";
+      console.error("Could not initialize Supabase.", error);
+    }
+  }
   const state = {
     events: [],
+    user: null,
     month: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
     filter: "all",
     view: "month",
+    authMode: "signin",
     googleClientId: localStorage.getItem(GOOGLE_CLIENT_KEY) || "",
     googleToken: "",
     canvasToken: "",
     canvasUrl: "",
-    toastTimer: 0
+    toastTimer: 0,
+    sessionGeneration: 0
   };
 
   const $ = (selector) => document.querySelector(selector);
@@ -21,28 +37,6 @@
   const monthFormatter = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
   const shortDateFormatter = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
   const fullDateFormatter = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" });
-
-  function loadEvents() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-      if (!Array.isArray(saved)) return [];
-      return saved.filter((event) => event && typeof event.id === "string" && typeof event.title === "string" &&
-        typeof event.source === "string" && typeof event.dueDate === "string");
-    } catch (error) {
-      console.error("Could not read the saved calendar.", error);
-      showToast("Saved calendar data could not be loaded.", true);
-      return [];
-    }
-  }
-
-  function saveEvents() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.events));
-    } catch (error) {
-      console.error("Could not save the calendar.", error);
-      showToast("Could not save calendar data on this device.", true);
-    }
-  }
 
   function showToast(message, isError = false) {
     toast.textContent = message;
@@ -64,6 +58,139 @@
 
   function activeEvents() {
     return state.events.filter((event) => state.filter === "all" || event.source === state.filter);
+  }
+
+  function showAuthFeedback(message, isError = false) {
+    const feedback = $("#auth-feedback");
+    feedback.textContent = message;
+    feedback.classList.toggle("error", isError);
+    feedback.hidden = !message;
+  }
+
+  function showAuthScreen() {
+    $("#auth-screen").hidden = false;
+    $("#app-shell").hidden = true;
+  }
+
+  function showCalendar() {
+    $("#auth-screen").hidden = true;
+    $("#app-shell").hidden = false;
+  }
+
+  function setAuthMode(mode) {
+    state.authMode = mode;
+    const isSignup = mode === "signup";
+    $("#auth-eyebrow").textContent = "YOUR SCHOOL, IN SYNC";
+    $("#auth-title").innerHTML = `${isSignup ? "Make it official" : "Welcome back"}<span class="heading-period">.</span>`;
+    $("#auth-subtitle").textContent = isSignup
+      ? "Create your account and keep all your class deadlines together."
+      : "Sign in to pick up right where you left off.";
+    $("#auth-submit").innerHTML = `${isSignup ? "Create account" : "Sign in"} <span>→</span>`;
+    $("#auth-password").autocomplete = isSignup ? "new-password" : "current-password";
+    $("#forgot-password").hidden = isSignup;
+    $("#auth-switch-copy").textContent = isSignup ? "Already have an account?" : "New to Classday?";
+    $("#auth-switch").textContent = isSignup ? "Sign in" : "Create an account";
+    showAuthFeedback("");
+  }
+
+  function databaseError(error, action) {
+    console.error(`${action}:`, error);
+    const message = error?.message || String(error);
+    if (message.includes("assignments") && (message.includes("schema cache") || message.includes("does not exist"))) {
+      return new Error("The calendar database is not set up yet. Run supabase/schema.sql in your Supabase project's SQL Editor, then try again.");
+    }
+    return new Error(`${action}: ${message}`);
+  }
+
+  async function loadCloudEvents(userId) {
+    const { data, error } = await supabase
+      .from("assignments")
+      .select("id, source, title, course, due_date")
+      .eq("user_id", userId)
+      .order("due_date", { ascending: true });
+    if (error) throw databaseError(error, "Could not load your calendar");
+    return data.map((event) => ({
+      id: event.id,
+      source: event.source,
+      title: event.title,
+      course: event.course || "",
+      dueDate: event.due_date
+    }));
+  }
+
+  async function handleSession(session, eventName = "") {
+    const user = session?.user || null;
+    const generation = ++state.sessionGeneration;
+    if (!user) {
+      state.user = null;
+      state.events = [];
+      state.googleToken = "";
+      state.canvasToken = "";
+      state.canvasUrl = "";
+      render();
+      showAuthScreen();
+      return;
+    }
+
+    if (state.user?.id === user.id && eventName !== "PASSWORD_RECOVERY") return;
+    state.user = user;
+    state.events = [];
+    showCalendar();
+    render();
+    $("#profile-email").textContent = user.email || "My calendar";
+    $("#account-avatar").textContent = (user.email || "S").slice(0, 1).toUpperCase();
+    $("#auth-sign-out").hidden = false;
+
+    try {
+      const events = await loadCloudEvents(user.id);
+      if (generation !== state.sessionGeneration) return;
+      state.events = events;
+      render();
+      if (eventName === "PASSWORD_RECOVERY") openDialog($("#recovery-dialog"));
+    } catch (error) {
+      if (generation !== state.sessionGeneration) return;
+      state.user = null;
+      showAuthScreen();
+      showAuthFeedback(error.message, true);
+    }
+  }
+
+  async function persistEvents(events, { replaceSource = "" } = {}) {
+    if (!supabase || !state.user) throw new Error("Sign in to save your calendar.");
+    const existing = replaceSource
+      ? state.events.filter((event) => event.source === replaceSource)
+      : [];
+    if (events.length) {
+      const rows = events.map((event) => ({
+        user_id: state.user.id,
+        id: event.id,
+        source: event.source,
+        title: event.title,
+        course: event.course || "",
+        due_date: event.dueDate
+      }));
+      const { error } = await supabase.from("assignments").upsert(rows, { onConflict: "user_id,id" });
+      if (error) throw databaseError(error, "Could not save assignments");
+    }
+
+    if (replaceSource) {
+      const incomingIds = new Set(events.map((event) => event.id));
+      const obsoleteIds = existing.filter((event) => !incomingIds.has(event.id)).map((event) => event.id);
+      for (let index = 0; index < obsoleteIds.length; index += 100) {
+        const { error } = await supabase.from("assignments")
+          .delete()
+          .eq("user_id", state.user.id)
+          .in("id", obsoleteIds.slice(index, index + 100));
+        if (error) throw databaseError(error, "Could not remove outdated assignments");
+      }
+      state.events = [...state.events.filter((event) => event.source !== replaceSource), ...events];
+    } else {
+      state.events = [
+        ...state.events.filter((event) => !events.some((added) => added.id === event.id)),
+        ...events
+      ];
+    }
+    render();
   }
 
   function render() {
@@ -184,11 +311,8 @@
     return date ? { ...event, dueDate: localDateKey(date) } : event;
   }
 
-  function mergeEvents(source, incoming) {
-    const retained = state.events.filter((event) => event.source !== source);
-    state.events = [...retained, ...incoming.map(normalizeEvent)];
-    saveEvents();
-    render();
+  async function mergeEvents(source, incoming) {
+    await persistEvents(incoming.map(normalizeEvent), { replaceSource: source });
   }
 
   async function fetchGooglePages(url, token) {
@@ -221,7 +345,7 @@
     }));
     const imported = courseEvents.flat();
     state.googleToken = token;
-    mergeEvents("Google Classroom", imported);
+    await mergeEvents("Google Classroom", imported);
     return imported.length;
   }
 
@@ -259,7 +383,7 @@
     const imported = courseEvents.flat();
     state.canvasToken = token;
     state.canvasUrl = baseUrl;
-    mergeEvents("Canvas", imported);
+    await mergeEvents("Canvas", imported);
     return imported.length;
   }
 
@@ -312,6 +436,112 @@
       showToast(error.message || "Could not start Google sign-in.", true);
     }
   }
+
+  async function initializeAuth() {
+    setAuthMode("signin");
+    showAuthScreen();
+    if (!supabase) {
+      $("#auth-config-warning").hidden = false;
+      $("#auth-submit").disabled = true;
+      $("#auth-form").querySelectorAll("input").forEach((input) => { input.disabled = true; });
+      $("#auth-switch").disabled = true;
+      $("#forgot-password").disabled = true;
+      if (supabaseConfigError) showAuthFeedback(`Supabase configuration is invalid: ${supabaseConfigError}`, true);
+      return;
+    }
+
+    supabase.auth.onAuthStateChange((eventName, session) => {
+      window.setTimeout(() => { void handleSession(session, eventName); }, 0);
+    });
+
+    const { data, error } = await supabase.auth.getSession();
+    if (error) {
+      console.error("Could not restore the sign-in session.", error);
+      showAuthFeedback(`Could not restore your sign-in: ${error.message}`, true);
+      return;
+    }
+    await handleSession(data.session);
+  }
+
+  async function signOut() {
+    if (!supabase) return;
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      console.error("Could not sign out.", error);
+      showToast(`Could not sign out: ${error.message}`, true);
+    }
+  }
+
+  $("#auth-switch").addEventListener("click", () => {
+    setAuthMode(state.authMode === "signin" ? "signup" : "signin");
+  });
+  $("#auth-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!supabase) return;
+    const button = $("#auth-submit");
+    button.disabled = true;
+    showAuthFeedback("");
+    try {
+      const email = $("#auth-email").value.trim();
+      const password = $("#auth-password").value;
+      if (state.authMode === "signup") {
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: { emailRedirectTo: window.location.origin }
+        });
+        if (error) throw error;
+        if (data.session) {
+          showAuthFeedback("Your account is ready.");
+        } else {
+          setAuthMode("signin");
+          showAuthFeedback("Check your email to confirm your account, then sign in.");
+        }
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+      }
+    } catch (error) {
+      console.error("Account sign-in failed.", error);
+      showAuthFeedback(error.message || "Could not complete sign-in.", true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  $("#forgot-password").addEventListener("click", async () => {
+    if (!supabase) return;
+    const email = $("#auth-email").value.trim();
+    if (!email) {
+      showAuthFeedback("Enter your email address first, and then choose forgot password.", true);
+      $("#auth-email").focus();
+      return;
+    }
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: window.location.origin
+      });
+      if (error) throw error;
+      showAuthFeedback("If an account exists for that address, a password reset link is on its way.");
+    } catch (error) {
+      console.error("Could not send the password reset email.", error);
+      showAuthFeedback(error.message || "Could not send a password reset email.", true);
+    }
+  });
+  $("#sign-out").addEventListener("click", () => { void signOut(); });
+  $("#auth-sign-out").addEventListener("click", () => { void signOut(); });
+  $("#recovery-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const password = $("#recovery-password").value;
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) {
+      console.error("Could not update the account password.", error);
+      showToast(`Could not update your password: ${error.message}`, true);
+      return;
+    }
+    $("#recovery-dialog").close();
+    $("#recovery-form").reset();
+    showToast("Your password has been updated.");
+  });
 
   $("#previous-month").addEventListener("click", () => { state.month.setMonth(state.month.getMonth() - 1); render(); });
   $("#next-month").addEventListener("click", () => { state.month.setMonth(state.month.getMonth() + 1); render(); });
@@ -384,21 +614,30 @@
     openDialog($("#assignment-dialog"));
     $("#assignment-title").focus();
   });
-  $("#assignment-form").addEventListener("submit", (event) => {
+  $("#assignment-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const title = $("#assignment-title").value.trim();
     if (!title) return;
-    state.events.push({
+    const assignment = {
       id: `personal:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`,
       source: "Personal",
       title,
       course: $("#assignment-course").value.trim() || "Personal",
       dueDate: $("#assignment-date").value
-    });
-    saveEvents();
+    };
+    const submit = $("#assignment-form").querySelector('button[type="submit"]');
+    submit.disabled = true;
+    try {
+      await persistEvents([assignment]);
+    } catch (error) {
+      console.error("Could not add the assignment.", error);
+      showToast(error.message || "Could not save this assignment.", true);
+      return;
+    } finally {
+      submit.disabled = false;
+    }
     $("#assignment-dialog").close();
     $("#assignment-form").reset();
-    render();
     showToast("Assignment added to your calendar.");
   });
   calendarRegion.addEventListener("click", (event) => {
@@ -408,6 +647,6 @@
     if (assignment) showToast(`${assignment.title} · ${assignment.course || assignment.source}`);
   });
 
-  state.events = loadEvents();
   render();
+  void initializeAuth();
 })();
