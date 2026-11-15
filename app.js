@@ -2,20 +2,16 @@
   "use strict";
 
   const GOOGLE_CLIENT_KEY = "classday.google-client-id";
-  const GOOGLE_PROFILE_KEY = "classday.google-profile";
-  const DRIVE_FILE_NAME = "classday-calendar.json";
-  const LEGACY_EVENTS_KEY = "classday.events.v1";
-  const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || "").trim();
   const state = {
     events: [],
     user: null,
+    authMode: "signin",
+    sessionGeneration: 0,
     month: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
     filter: "all",
     view: "month",
-    googleClientId: GOOGLE_CLIENT_ID || localStorage.getItem(GOOGLE_CLIENT_KEY) || "",
+    googleClientId: localStorage.getItem(GOOGLE_CLIENT_KEY) || "",
     googleToken: "",
-    driveToken: "",
-    driveFileId: "",
     canvasToken: "",
     canvasUrl: "",
     toastTimer: 0
@@ -27,6 +23,31 @@
   const monthFormatter = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
   const shortDateFormatter = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
   const fullDateFormatter = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" });
+
+  async function api(url, options = {}) {
+    let response;
+    try {
+      response = await fetch(url, {
+        ...options,
+        headers: {
+          ...(options.body ? { "Content-Type": "application/json" } : {}),
+          ...options.headers
+        }
+      });
+    } catch (error) {
+      console.error("Could not reach the Classday server.", error);
+      throw new Error("Could not reach the Classday server. Check your connection and try again.");
+    }
+
+    let result;
+    try {
+      result = await response.json();
+    } catch {
+      throw new Error("The Classday server returned an invalid response.");
+    }
+    if (!response.ok) throw new Error(result.error || `Request failed with status ${response.status}.`);
+    return result;
+  }
 
   function showToast(message, isError = false) {
     toast.textContent = message;
@@ -57,30 +78,9 @@
     feedback.hidden = !message;
   }
 
-  function getRememberedUser() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(GOOGLE_PROFILE_KEY) || "null");
-      return saved && typeof saved.email === "string" && typeof saved.sub === "string" ? saved : null;
-    } catch (error) {
-      console.error("Could not read the remembered Google account.", error);
-      return null;
-    }
-  }
-
-  function renderAuthScreen() {
-    const rememberedUser = getRememberedUser();
-    $("#remembered-account").textContent = rememberedUser ? `Remembering ${rememberedUser.email}` : "";
-    $("#remembered-account").hidden = !rememberedUser;
-    $("#google-sign-in-label").textContent = rememberedUser
-      ? "Continue with Google"
-      : state.googleClientId ? "Sign in with Google" : "Set up Google sign-in";
-    $("#change-google-client").hidden = !state.googleClientId;
-  }
-
   function showAuthScreen() {
     $("#auth-screen").hidden = false;
     $("#app-shell").hidden = true;
-    renderAuthScreen();
   }
 
   function showCalendar() {
@@ -88,19 +88,76 @@
     $("#app-shell").hidden = false;
   }
 
-  async function persistEvents(events, { replaceSource = "" } = {}) {
-    if (!state.user || !state.driveToken) throw new Error("Sign in to Google to save your calendar.");
-    let updatedEvents;
-    if (replaceSource) {
-      updatedEvents = [...state.events.filter((event) => event.source !== replaceSource), ...events];
-    } else {
-      updatedEvents = [
-        ...state.events.filter((event) => !events.some((added) => added.id === event.id)),
-        ...events
-      ];
+  function setAuthMode(mode) {
+    state.authMode = mode;
+    const isSignup = mode === "signup";
+    $("#auth-eyebrow").textContent = "YOUR SCHOOL, IN SYNC";
+    $("#auth-title").innerHTML = `${isSignup ? "Make it official" : "Welcome back"}<span class="heading-period">.</span>`;
+    $("#auth-subtitle").textContent = isSignup
+      ? "Create your account and keep all your class deadlines together."
+      : "Sign in to pick up right where you left off.";
+    $("#auth-submit").innerHTML = `${isSignup ? "Create account" : "Sign in"} <span>→</span>`;
+    $("#auth-password").autocomplete = isSignup ? "new-password" : "current-password";
+    $("#forgot-password").hidden = isSignup;
+    $("#auth-switch-copy").textContent = isSignup ? "Already have an account?" : "New to Classday?";
+    $("#auth-switch").textContent = isSignup ? "Sign in" : "Create an account";
+    showAuthFeedback("");
+  }
+
+  async function loadCloudEvents() {
+    const { events } = await api("/api/assignments");
+    if (!Array.isArray(events)) throw new Error("The server returned an invalid calendar.");
+    return events;
+  }
+
+  async function handleSession(user) {
+    const generation = ++state.sessionGeneration;
+    if (!user) {
+      state.user = null;
+      state.events = [];
+      state.googleToken = "";
+      state.canvasToken = "";
+      state.canvasUrl = "";
+      $("#auth-sign-out").hidden = true;
+      $("#auth-form").reset();
+      setAuthMode("signin");
+      render();
+      showAuthScreen();
+      return;
     }
-    await saveDriveEvents(updatedEvents);
-    state.events = updatedEvents;
+
+    state.user = user;
+    state.events = [];
+    showCalendar();
+    render();
+    $("#profile-email").textContent = user.email || "My calendar";
+    $("#account-avatar").textContent = (user.email || "S").slice(0, 1).toUpperCase();
+    $("#auth-sign-out").hidden = false;
+
+    try {
+      const events = await loadCloudEvents();
+      if (generation !== state.sessionGeneration) return;
+      state.events = events;
+      render();
+    } catch (error) {
+      if (generation !== state.sessionGeneration) return;
+      state.user = null;
+      state.events = [];
+      $("#auth-sign-out").hidden = true;
+      $("#auth-form").reset();
+      setAuthMode("signin");
+      showAuthScreen();
+      showAuthFeedback(error.message, true);
+    }
+  }
+
+  async function persistEvents(events, { replaceSource = "" } = {}) {
+    if (!state.user) throw new Error("Sign in to save your calendar.");
+    const result = await api("/api/assignments", {
+      method: "PUT",
+      body: JSON.stringify({ events, replaceSource })
+    });
+    state.events = result.events;
     render();
   }
 
@@ -344,142 +401,6 @@
     });
   }
 
-  async function driveRequest(url, token, options = {}) {
-    const response = await fetch(url, {
-      ...options,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        ...(options.body ? { "Content-Type": "application/json" } : {}),
-        ...options.headers
-      }
-    });
-    if (!response.ok) {
-      const detail = await response.text();
-      throw new Error(`Google Drive returned ${response.status}: ${detail.slice(0, 240)}`);
-    }
-    return response;
-  }
-
-  async function loadDriveEvents(token) {
-    const listResponse = await driveRequest(
-      "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&pageSize=100&fields=files(id,name)",
-      token
-    );
-    const files = await listResponse.json();
-    const file = (files.files || []).find((item) => item.name === DRIVE_FILE_NAME);
-    state.driveFileId = file?.id || "";
-    if (!file) return [];
-
-    const contentResponse = await driveRequest(
-      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`,
-      token
-    );
-    const content = await contentResponse.json();
-    const events = Array.isArray(content) ? content : content.assignments;
-    if (!Array.isArray(events)) throw new Error("Your Google Drive calendar file has an invalid format.");
-    if (events.some((event) => !event || typeof event.id !== "string" || typeof event.title !== "string" ||
-      typeof event.source !== "string" || typeof event.dueDate !== "string")) {
-      throw new Error("Your Google Drive calendar file contains an invalid assignment.");
-    }
-    return events;
-  }
-
-  async function saveDriveEvents(events) {
-    if (!state.user || !state.driveToken) throw new Error("Sign in to Google to save your calendar.");
-    if (!state.driveFileId) {
-      const createResponse = await driveRequest("https://www.googleapis.com/drive/v3/files?fields=id", state.driveToken, {
-        method: "POST",
-        body: JSON.stringify({
-          name: DRIVE_FILE_NAME,
-          mimeType: "application/json",
-          parents: ["appDataFolder"]
-        })
-      });
-      const createdFile = await createResponse.json();
-      if (!createdFile.id) throw new Error("Google Drive did not return an ID for the new calendar file.");
-      state.driveFileId = createdFile.id;
-    }
-
-    await driveRequest(
-      `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(state.driveFileId)}?uploadType=media`,
-      state.driveToken,
-      {
-        method: "PATCH",
-        body: JSON.stringify({ schemaVersion: 1, assignments: events })
-      }
-    );
-  }
-
-  async function startGoogleLogin() {
-    if (!state.googleClientId) {
-      $("#google-login-client-id").value = "";
-      openDialog($("#google-login-dialog"));
-      return;
-    }
-
-    const button = $("#google-sign-in");
-    button.disabled = true;
-    showAuthFeedback("");
-    try {
-      const token = await requestGoogleToken("openid email profile https://www.googleapis.com/auth/drive.appdata");
-      const profileResponse = await driveRequest("https://openidconnect.googleapis.com/v1/userinfo", token);
-      const profile = await profileResponse.json();
-      if (!profile.sub || !profile.email) throw new Error("Google didn't return your account details.");
-
-      state.user = { sub: profile.sub, email: profile.email, name: profile.name || profile.email };
-      state.driveToken = token;
-      state.googleToken = "";
-      state.canvasToken = "";
-      state.canvasUrl = "";
-      localStorage.setItem(GOOGLE_PROFILE_KEY, JSON.stringify(state.user));
-      $("#profile-email").textContent = state.user.email;
-      $("#account-avatar").textContent = state.user.name.slice(0, 1).toUpperCase();
-      state.events = await loadDriveEvents(token);
-
-      if (!localStorage.getItem("classday.legacy-calendar-migrated")) {
-        try {
-          const legacy = JSON.parse(localStorage.getItem(LEGACY_EVENTS_KEY) || "[]");
-          if (Array.isArray(legacy) && legacy.length) {
-            const existingIds = new Set(state.events.map((event) => event.id));
-            const imported = legacy.filter((event) => event && typeof event.id === "string" && !existingIds.has(event.id));
-            if (imported.length) {
-              await saveDriveEvents([...state.events, ...imported]);
-              state.events.push(...imported);
-            }
-          }
-          localStorage.setItem("classday.legacy-calendar-migrated", "true");
-          localStorage.removeItem(LEGACY_EVENTS_KEY);
-        } catch (error) {
-          console.error("Could not migrate the existing local calendar.", error);
-          showToast("Your old calendar could not be copied to Google Drive. Please try signing in again.", true);
-        }
-      }
-
-      showCalendar();
-      render();
-      setSyncStatus("synced", "Saved to Google Drive");
-      showToast(`Welcome, ${state.user.name}. Your calendar is connected.`);
-    } catch (error) {
-      console.error("Could not sign in with Google.", error);
-      showAuthFeedback(error.message || "Google sign-in failed.", true);
-    } finally {
-      button.disabled = false;
-    }
-  }
-
-  function signOut() {
-    state.user = null;
-    state.events = [];
-    state.googleToken = "";
-    state.driveToken = "";
-    state.driveFileId = "";
-    state.canvasToken = "";
-    state.canvasUrl = "";
-    setSyncStatus("", "Ready when you are");
-    render();
-    showAuthScreen();
-  }
-
   async function connectGoogle() {
     try {
       state.googleToken = await requestGoogleToken("https://www.googleapis.com/auth/classroom.courses.readonly https://www.googleapis.com/auth/classroom.coursework.me.readonly https://www.googleapis.com/auth/classroom.coursework.students.readonly");
@@ -490,31 +411,58 @@
     }
   }
 
-  function initializeAuth() {
+  async function initializeAuth() {
+    setAuthMode("signin");
     showAuthScreen();
+    try {
+      const { user } = await api("/api/session");
+      await handleSession(user);
+    } catch (error) {
+      console.error("Could not restore the sign-in session.", error);
+      showAuthFeedback(error.message || "Could not restore your sign-in.", true);
+    }
   }
 
-  $("#google-sign-in").addEventListener("click", () => { void startGoogleLogin(); });
-  $("#change-google-client").addEventListener("click", () => {
-    $("#google-login-client-id").value = state.googleClientId;
-    openDialog($("#google-login-dialog"));
-  });
-  $("#sign-out").addEventListener("click", signOut);
-  $("#google-login-form").addEventListener("submit", (event) => {
-    event.preventDefault();
-    const clientId = $("#google-login-client-id").value.trim();
-    if (!clientId) return;
-    if (!clientId.endsWith(".apps.googleusercontent.com")) {
-      showAuthFeedback("Use the OAuth Client ID ending in .apps.googleusercontent.com, not a client secret.", true);
-      $("#google-login-client-id").focus();
-      return;
+  async function signOut() {
+    try {
+      await api("/api/auth/logout", { method: "POST", body: "{}" });
+      await handleSession(null);
+    } catch (error) {
+      console.error("Could not sign out.", error);
+      showToast(error.message || "Could not sign out.", true);
     }
-    state.googleClientId = clientId;
-    localStorage.setItem(GOOGLE_CLIENT_KEY, clientId);
-    $("#google-login-dialog").close();
-    renderAuthScreen();
-    void startGoogleLogin();
+  }
+
+  $("#auth-switch").addEventListener("click", () => {
+    setAuthMode(state.authMode === "signin" ? "signup" : "signin");
   });
+  $("#auth-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = $("#auth-submit");
+    button.disabled = true;
+    showAuthFeedback("");
+    try {
+      const email = $("#auth-email").value.trim();
+      const password = $("#auth-password").value;
+      const action = state.authMode === "signup" ? "signup" : "login";
+      const { user } = await api(`/api/auth/${action}`, {
+        method: "POST",
+        body: JSON.stringify({ email, password })
+      });
+      await handleSession(user);
+      if (action === "signup" && state.user) showToast("Your account is ready.");
+    } catch (error) {
+      console.error("Account sign-in failed.", error);
+      showAuthFeedback(error.message || "Could not complete sign-in.", true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  $("#forgot-password").addEventListener("click", () => {
+    showAuthFeedback("Password reset email is not set up for this free account service. Store your password safely; forgotten passwords cannot be recovered.", true);
+  });
+  $("#sign-out").addEventListener("click", () => { void signOut(); });
+  $("#auth-sign-out").addEventListener("click", () => { void signOut(); });
 
   $("#previous-month").addEventListener("click", () => { state.month.setMonth(state.month.getMonth() - 1); render(); });
   $("#next-month").addEventListener("click", () => { state.month.setMonth(state.month.getMonth() + 1); render(); });

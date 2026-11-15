@@ -19,12 +19,19 @@
         </a>
         <p class="eyebrow" id="auth-eyebrow">YOUR SCHOOL, IN SYNC</p>
         <h1 id="auth-title">Welcome back<span class="heading-period">.</span></h1>
-        <p class="auth-subtitle" id="auth-subtitle">Sign in with Google to pick up where you left off.</p>
+        <p class="auth-subtitle" id="auth-subtitle">Sign in to pick up right where you left off.</p>
         <div class="auth-feedback" id="auth-feedback" role="status" aria-live="polite" hidden></div>
-        <p class="remembered-account" id="remembered-account" hidden></p>
-        <button class="primary-button google-sign-in-button" id="google-sign-in" type="button"><span class="google-button-mark">G</span> <span id="google-sign-in-label">Set up Google sign-in</span></button>
-        <button class="auth-text-button" id="change-google-client" type="button" hidden>Change Google setup</button>
-        <p class="auth-privacy">Your calendar syncs to your Google Drive. Classday can only access its own app data.</p>
+        <button class="auth-text-button auth-sign-out" id="auth-sign-out" type="button" hidden>Sign out</button>
+        <form class="stacked-form auth-form" id="auth-form">
+          <label for="auth-email">Email address</label>
+          <input id="auth-email" type="email" placeholder="you@example.com" required autocomplete="email">
+          <label for="auth-password">Password</label>
+          <input id="auth-password" type="password" placeholder="At least 8 characters" required minlength="8" maxlength="128" autocomplete="current-password">
+          <button class="primary-button form-submit auth-submit" id="auth-submit" type="submit">Sign in <span>→</span></button>
+        </form>
+        <button class="auth-text-button" id="forgot-password" type="button">Forgot your password?</button>
+        <p class="auth-switch"><span id="auth-switch-copy">New to Classday?</span> <button class="auth-text-button" id="auth-switch" type="button">Create an account</button></p>
+        <p class="auth-privacy">Passwords are hashed before saving. Free hosting may reset accounts and calendars; do not reuse passwords.</p>
       </section>
     </main>
 
@@ -61,7 +68,7 @@
         <div class="profile">
           <div class="avatar">S</div>
           <div class="profile-copy"><strong id="profile-email">My calendar</strong><span>Your private calendar</span></div>
-          <button class="profile-menu" id="sign-out" type="button">Sign out</button>
+          <button class="profile-menu" id="sign-out" type="button" aria-label="Sign out">Sign out</button>
         </div>
       </aside>
 
@@ -102,7 +109,7 @@
             <div class="section-title-row"><div><p class="eyebrow">KEEP YOUR MOMENTUM</p><h2>Coming up</h2></div><button class="text-button" id="see-all">See all <span>→</span></button></div>
             <div class="upcoming-list" id="upcoming-list"></div>
           </section>
-          <footer class="privacy-note"><span>♧</span> Your calendar syncs to your private Google Drive app data. Classroom tokens stay in memory only.</footer>
+          <footer class="privacy-note"><span>♧</span> Your calendar is saved to your account. Free hosting may reset saved data; Classroom tokens stay in memory only.</footer>
         </section>
       </main>
     </div>
@@ -138,17 +145,6 @@
         <input id="google-client-id" type="text" placeholder="1234567890-abc.apps.googleusercontent.com" required autocomplete="off">
         <p class="field-help">In Google Cloud Console, enable the Google Classroom API and create an OAuth client ID for a Web application. Add this app’s address to Authorized JavaScript origins.</p>
         <button class="primary-button form-submit" type="submit">Continue with Google <span>→</span></button>
-      </form>
-    </dialog>
-
-    <dialog id="google-login-dialog" class="modal form-modal">
-      <form method="dialog" class="modal-close-form"><button class="modal-close" aria-label="Close">×</button></form>
-      <div class="modal-heading"><div class="modal-icon google-icon">G</div><p class="eyebrow">GOOGLE SIGN-IN SETUP</p><h2>Set up Google sign-in</h2><p>Use the client ID for a Web application from Google Cloud Console.</p></div>
-      <form id="google-login-form" class="stacked-form">
-        <label for="google-login-client-id">Google OAuth client ID</label>
-        <input id="google-login-client-id" type="text" placeholder="1234567890-abc.apps.googleusercontent.com" required autocomplete="off">
-        <p class="field-help">Use the Client ID ending in <code>.apps.googleusercontent.com</code>, not a client secret. In Google Cloud Console, confirm this is a Web application client and add <code>https://calendar-57np.onrender.com</code> as an Authorized JavaScript origin.</p>
-        <button class="primary-button form-submit" type="submit">Continue <span>→</span></button>
       </form>
     </dialog>
 
