@@ -1,4 +1,4 @@
-# Classday
+# Calendar
 
 A small, browser-based calendar for due dates from Google Classroom and Canvas. It also supports personal assignments, a month calendar, an upcoming agenda, and source filters.
 
@@ -17,16 +17,16 @@ No package installation or build step is required.
 1. In Google Cloud Console, create a project and enable the **Google Classroom API**.
 2. Configure the OAuth consent screen for your account or organization.
 3. Create an OAuth client ID for a **Web application**, with `http://localhost:8000` as an authorized JavaScript origin.
-4. In Classday, choose **Connect a class → Google Classroom**, paste the client ID, and continue with Google.
+4. In Calendar, choose **Connect a class → Google Classroom**, paste the client ID, and continue with Google.
 
-Classday requests read-only access to courses and coursework. Your Google access token is kept in memory and is cleared when you close the tab. The OAuth client ID is saved in this browser for convenience.
+Calendar requests read-only access to courses and coursework. Your Google access token is kept in memory and is cleared when you close the tab. The OAuth client ID is saved in this browser for convenience.
 
 ## Connect Canvas
 
 1. In Canvas, open **Account → Settings → New Access Token** and create a token.
-2. In Classday, choose **Connect a class → Canvas**, enter your school's Canvas base URL (for example, `https://yourcollege.instructure.com`) and paste the token.
+2. In Calendar, choose **Connect a class → Canvas**, enter your school's Canvas base URL (for example, `https://yourcollege.instructure.com`) and paste the token.
 
-The Canvas token is kept in memory and is cleared when you close the tab. Classday uses it from your browser to read courses and assignment due dates. Do not use a shared or public computer for a Canvas connection.
+The Canvas token is kept in memory and is cleared when you close the tab. Calendar uses it from your browser to read courses and assignment due dates. Do not use a shared or public computer for a Canvas connection.
 
 ## Local data
 
