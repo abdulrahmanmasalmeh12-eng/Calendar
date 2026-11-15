@@ -74,6 +74,7 @@
     $("#google-sign-in-label").textContent = rememberedUser
       ? "Continue with Google"
       : state.googleClientId ? "Sign in with Google" : "Set up Google sign-in";
+    $("#change-google-client").hidden = !state.googleClientId;
   }
 
   function showAuthScreen() {
@@ -494,11 +495,20 @@
   }
 
   $("#google-sign-in").addEventListener("click", () => { void startGoogleLogin(); });
+  $("#change-google-client").addEventListener("click", () => {
+    $("#google-login-client-id").value = state.googleClientId;
+    openDialog($("#google-login-dialog"));
+  });
   $("#sign-out").addEventListener("click", signOut);
   $("#google-login-form").addEventListener("submit", (event) => {
     event.preventDefault();
     const clientId = $("#google-login-client-id").value.trim();
     if (!clientId) return;
+    if (!clientId.endsWith(".apps.googleusercontent.com")) {
+      showAuthFeedback("Use the OAuth Client ID ending in .apps.googleusercontent.com, not a client secret.", true);
+      $("#google-login-client-id").focus();
+      return;
+    }
     state.googleClientId = clientId;
     localStorage.setItem(GOOGLE_CLIENT_KEY, clientId);
     $("#google-login-dialog").close();

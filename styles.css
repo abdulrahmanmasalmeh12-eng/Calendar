@@ -31,6 +31,8 @@ button { cursor: pointer; }
 .auth-feedback.error { border-color: #f0d7db; background: #fff4f4; color: #a6414c; }
 .remembered-account { margin: -4px 0 13px; color: #818b9b; text-align: center; font-size: 10px; }
 .google-sign-in-button { display: flex; width: 100%; min-height: 43px; align-items: center; justify-content: center; gap: 10px; margin-top: 13px; font-size: 12px; }
+.auth-text-button { display: block; margin: 12px auto 0; border: 0; padding: 3px 6px; background: transparent; color: var(--purple); font-size: 10px; font-weight: 700; }
+.auth-text-button:hover { color: var(--purple-dark); text-decoration: underline; }
 .google-button-mark { display: grid; width: 21px; height: 21px; place-items: center; border-radius: 5px; background: #fff; color: #4285f4; font: 800 13px Manrope, sans-serif; }
 .app-shell { display: flex; min-height: 100vh; }
 

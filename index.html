@@ -23,6 +23,7 @@
         <div class="auth-feedback" id="auth-feedback" role="status" aria-live="polite" hidden></div>
         <p class="remembered-account" id="remembered-account" hidden></p>
         <button class="primary-button google-sign-in-button" id="google-sign-in" type="button"><span class="google-button-mark">G</span> <span id="google-sign-in-label">Set up Google sign-in</span></button>
+        <button class="auth-text-button" id="change-google-client" type="button" hidden>Change Google setup</button>
         <p class="auth-privacy">Your calendar syncs to your Google Drive. Classday can only access its own app data.</p>
       </section>
     </main>
@@ -142,11 +143,11 @@
 
     <dialog id="google-login-dialog" class="modal form-modal">
       <form method="dialog" class="modal-close-form"><button class="modal-close" aria-label="Close">×</button></form>
-      <div class="modal-heading"><div class="modal-icon google-icon">G</div><p class="eyebrow">ONE-TIME SETUP</p><h2>Set up Google sign-in</h2><p>Your OAuth client ID connects Classday to your Google account.</p></div>
+      <div class="modal-heading"><div class="modal-icon google-icon">G</div><p class="eyebrow">GOOGLE SIGN-IN SETUP</p><h2>Set up Google sign-in</h2><p>Use the client ID for a Web application from Google Cloud Console.</p></div>
       <form id="google-login-form" class="stacked-form">
         <label for="google-login-client-id">Google OAuth client ID</label>
         <input id="google-login-client-id" type="text" placeholder="1234567890-abc.apps.googleusercontent.com" required autocomplete="off">
-        <p class="field-help">Create a Web application OAuth client in Google Cloud Console. Enable Google Drive API and Google Classroom API, then add this app's web address to Authorized JavaScript origins.</p>
+        <p class="field-help">Use the Client ID ending in <code>.apps.googleusercontent.com</code>, not a client secret. In Google Cloud Console, confirm this is a Web application client and add <code>https://calendar-57np.onrender.com</code> as an Authorized JavaScript origin.</p>
         <button class="primary-button form-submit" type="submit">Continue <span>→</span></button>
       </form>
     </dialog>
