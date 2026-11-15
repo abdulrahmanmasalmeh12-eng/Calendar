@@ -29,6 +29,12 @@ npm run preview
 
 For production hosting, deploy the generated `dist/` folder and add your production domain to Supabase's allowed redirect URLs. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in your hosting provider's environment configuration before building.
 
+## Deploy on Render
+
+This repository includes a Render Blueprint in [`render.yaml`](./render.yaml). In the [Render dashboard](https://dashboard.render.com/), create a **New → Blueprint** from this GitHub repository and approve the `calendar` static site. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the Render service's environment settings before deploying; the production build needs both values for account sign-in.
+
+After Render gives you a site URL, add that URL to Supabase **Authentication → URL Configuration** as an allowed redirect URL. Add it as an authorized JavaScript origin in Google Cloud Console if you use Google Classroom sync.
+
 ## Connect Google Classroom
 
 1. In Google Cloud Console, enable the Google Classroom API and configure its OAuth consent screen.
